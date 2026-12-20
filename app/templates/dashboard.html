@@ -1,0 +1,325 @@
+{% extends "base.html" %}
+
+{% block title %}HNurse - Сводная панель старшей медсестры{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold mb-1">Сводная оперативная панель</h3>
+        <p class="text-muted mb-0">Терапевтическое отделение &bull; Сегодня: <strong>{{ today.strftime('%d.%m.%Y') }}</strong></p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="/inventory?action=receipt" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-box-arrow-in-down me-1"></i> Оприходовать ЛС
+        </a>
+        <a href="/inventory?action=dispense" class="btn btn-outline-danger btn-sm">
+            <i class="bi bi-box-arrow-up me-1"></i> Списать / Выдать
+        </a>
+        <a href="/wards" class="btn btn-primary btn-sm">
+            <i class="bi bi-person-plus-fill me-1"></i> Прием пациента
+        </a>
+    </div>
+</div>
+
+<!-- Quick Stats Cards -->
+<div class="row g-3 mb-4">
+    <!-- Patients & Beds -->
+    <div class="col-md-3">
+        <div class="card card-stat h-100 p-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small fw-semibold text-uppercase">Коечный фонд</span>
+                    <h2 class="fw-bold my-1 text-dark">{{ active_patients_count }} <span class="fs-6 fw-normal text-muted">/ {{ total_beds }} коек</span></h2>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                        Занятость: {{ bed_occupancy_percent }}%
+                    </span>
+                </div>
+                <div class="bg-primary-subtle p-3 rounded-circle text-primary fs-3">
+                    <i class="bi bi-hospital"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Expiring Medicines -->
+    <div class="col-md-3">
+        <div class="card card-stat {% if expiring_count > 0 %}alert-border{% else %}success-border{% endif %} h-100 p-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small fw-semibold text-uppercase">Сроки годности (< 60 дн)</span>
+                    <h2 class="fw-bold my-1 {% if expiring_count > 0 %}text-danger{% else %}text-success{% endif %}">
+                        {{ expiring_count }} <span class="fs-6 fw-normal text-muted">партий</span>
+                    </h2>
+                    {% if critical_expiring_count > 0 %}
+                    <span class="badge bg-danger text-white badge-pulse">
+                        {{ critical_expiring_count }} критических (< 30 дн)
+                    </span>
+                    {% else %}
+                    <span class="badge bg-success-subtle text-success">Критических нет</span>
+                    {% endif %}
+                </div>
+                <div class="bg-danger-subtle p-3 rounded-circle text-danger fs-3">
+                    <i class="bi bi-exclamation-triangle-fill"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Low Stock Medicines -->
+    <div class="col-md-3">
+        <div class="card card-stat {% if low_stock_count > 0 %}warning-border{% else %}success-border{% endif %} h-100 p-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small fw-semibold text-uppercase">Неснижаемый остаток</span>
+                    <h2 class="fw-bold my-1 {% if low_stock_count > 0 %}text-warning{% else %}text-success{% endif %}">
+                        {{ low_stock_count }} <span class="fs-6 fw-normal text-muted">позиций</span>
+                    </h2>
+                    <span class="badge bg-warning-subtle text-warning border border-warning-subtle">
+                        Требуется заявка в аптеку
+                    </span>
+                </div>
+                <div class="bg-warning-subtle p-3 rounded-circle text-warning fs-3">
+                    <i class="bi bi-capsule-pill"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Staff On Duty -->
+    <div class="col-md-3">
+        <div class="card card-stat success-border h-100 p-3">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small fw-semibold text-uppercase">На смене сегодня</span>
+                    <h2 class="fw-bold my-1 text-success">{{ today_staff|length }} <span class="fs-6 fw-normal text-muted">сотрудников</span></h2>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle">
+                        По графику укомплектовано
+                    </span>
+                </div>
+                <div class="bg-success-subtle p-3 rounded-circle text-success fs-3">
+                    <i class="bi bi-person-badge"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Left Column: Operations & Alerts -->
+    <div class="col-lg-8">
+        
+        <!-- Urgent Medicine Expiry Alerts -->
+        {% if expiring_batches %}
+        <div class="card mb-4 border-danger">
+            <div class="card-header bg-danger text-white d-flex justify-content-between align-items-center">
+                <span class="fw-bold"><i class="bi bi-alarm-fill me-2"></i> Внимание! Лекарственные препараты с истекающим сроком годности</span>
+                <a href="/inventory?filter=expiring" class="btn btn-sm btn-light py-0 px-2 text-danger fw-semibold">Перейти на склад</a>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Препарат</th>
+                                <th>Серия</th>
+                                <th>Место хранения</th>
+                                <th>Остаток</th>
+                                <th>Срок годности</th>
+                                <th>Осталось</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for b in expiring_batches %}
+                            {% set days_left = (b.expiry_date - today).days %}
+                            <tr class="{% if days_left <= 30 %}table-danger{% else %}table-warning{% endif %}">
+                                <td class="fw-bold">{{ b.medicine.name }}</td>
+                                <td><code>{{ b.batch_number }}</code></td>
+                                <td>{{ b.location }}</td>
+                                <td><strong>{{ b.quantity }}</strong> {{ b.medicine.unit }}</td>
+                                <td>{{ b.expiry_date.strftime('%d.%m.%Y') }}</td>
+                                <td>
+                                    {% if days_left <= 0 %}
+                                    <span class="badge bg-dark text-white">ПРОСРОЧЕНО</span>
+                                    {% elif days_left <= 30 %}
+                                    <span class="badge bg-danger">{{ days_left }} дн. (Критично)</span>
+                                    {% else %}
+                                    <span class="badge bg-warning text-dark">{{ days_left }} дн.</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Staff on Duty Today -->
+        <div class="card mb-4">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+                <h5 class="fw-bold mb-0 text-dark"><i class="bi bi-calendar2-check text-primary me-2"></i> Дежурная смена на сегодня</h5>
+                <a href="/schedule" class="btn btn-sm btn-outline-secondary">Полный график на месяц</a>
+            </div>
+            <div class="card-body p-0">
+                {% if today_staff %}
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Сотрудник</th>
+                                <th>Должность</th>
+                                <th>Смена</th>
+                                <th>Часы</th>
+                                <th>Телефон</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for entry in today_staff %}
+                            <tr>
+                                <td class="fw-semibold">{{ entry.staff.full_name }}</td>
+                                <td class="text-muted">{{ entry.staff.position }}</td>
+                                <td>
+                                    {% if entry.shift_code == 'Д' %}
+                                    <span class="badge bg-primary">Дневная (08:00 - 20:00)</span>
+                                    {% elif entry.shift_code == 'Н' %}
+                                    <span class="badge bg-dark">Ночная (20:00 - 08:00)</span>
+                                    {% elif entry.shift_code == 'С' %}
+                                    <span class="badge bg-info text-dark">Суточная (24ч)</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary">{{ entry.shift_code }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ entry.hours }} ч.</td>
+                                <td><a href="tel:{{ entry.staff.phone }}" class="text-decoration-none">{{ entry.staff.phone or '—' }}</a></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="p-4 text-center text-muted">
+                    <i class="bi bi-calendar-x fs-2 d-block mb-2"></i>
+                    На сегодня дежурные смены еще не назначены. <a href="/schedule">Заполнить график</a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Upcoming Sanitation / Cleaning -->
+        <div class="card mb-4">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+                <h5 class="fw-bold mb-0 text-dark"><i class="bi bi-shield-check text-success me-2"></i> Сан-эпид режим: ближайшие мероприятия</h5>
+                <a href="/sanitation" class="btn btn-sm btn-outline-secondary">Журнал уборок</a>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Помещение</th>
+                                <th>Вид обработки</th>
+                                <th>Дата</th>
+                                <th>Дезсредство</th>
+                                <th>Ответственный</th>
+                                <th>Статус</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for san in upcoming_sanitation %}
+                            <tr>
+                                <td class="fw-semibold">{{ san.room_name }}</td>
+                                <td>{{ san.activity_type }}</td>
+                                <td>{{ san.scheduled_date.strftime('%d.%m.%Y') }}</td>
+                                <td><span class="badge bg-light text-dark border">{{ san.disinfectant }}</span></td>
+                                <td>{{ san.responsible_person or '—' }}</td>
+                                <td>
+                                    {% if san.status == 'Выполнено' %}
+                                    <span class="badge bg-success"><i class="bi bi-check-lg"></i> Выполнено</span>
+                                    {% else %}
+                                    <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split"></i> Запланировано</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Right Column: Food / Diet Portions & Staff Alerts -->
+    <div class="col-lg-4">
+        
+        <!-- Diet / Portions widget -->
+        <div class="card mb-4">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                <span class="fw-bold"><i class="bi bi-cup-hot-fill me-2"></i> Порционник на пищеблок</span>
+                <a href="/wards/diet-report" class="btn btn-sm btn-light text-primary py-0 px-2 fw-semibold">Печать</a>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted mb-3">Сводная заявка лечебного питания для пациентов отделения на сегодня:</p>
+                <ul class="list-group list-group-flush">
+                    {% for diet, count in diet_summary.items() %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center px-0 py-2">
+                        <div>
+                            <span class="fw-semibold">{{ diet }}</span>
+                        </div>
+                        <span class="badge bg-primary rounded-pill fs-6">{{ count }} чел.</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+                <div class="border-top mt-3 pt-2 d-flex justify-content-between align-items-center">
+                    <span class="fw-bold">Всего порций:</span>
+                    <span class="badge bg-dark rounded-pill fs-6">{{ active_patients_count }} порций</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Staff Compliance / Accreditations Alerts -->
+        <div class="card mb-4">
+            <div class="card-header bg-white py-3">
+                <h5 class="fw-bold mb-0 text-dark"><i class="bi bi-person-exclamation text-warning me-2"></i> Контроль персонала</h5>
+            </div>
+            <div class="card-body p-0">
+                <ul class="list-group list-group-flush">
+                    {% for s in staff_alerts %}
+                    <li class="list-group-item py-3">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <h6 class="mb-1 fw-bold">{{ s.staff.full_name }}</h6>
+                                <p class="text-muted small mb-1">{{ s.staff.position }}</p>
+                                <span class="badge bg-{{ s.badge_color }} text-wrap text-start">
+                                    {{ s.message }} (до {{ s.date.strftime('%d.%m.%Y') }})
+                                </span>
+                            </div>
+                        </div>
+                    </li>
+                    {% else %}
+                    <li class="list-group-item text-center text-muted py-3">
+                        <i class="bi bi-patch-check text-success fs-3 d-block mb-1"></i>
+                        Все медосмотры и сертификаты в порядке
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+
+        <!-- Hospital Reference Info -->
+        <div class="card bg-light border">
+            <div class="card-body">
+                <h6 class="fw-bold"><i class="bi bi-info-circle me-1 text-primary"></i> Справочные контакты</h6>
+                <ul class="list-unstyled small mb-0 mt-2 text-muted">
+                    <li class="mb-1"><i class="bi bi-telephone me-2"></i>Аптека больницы: <strong>104 / 8 (495) 123-45-67</strong></li>
+                    <li class="mb-1"><i class="bi bi-telephone me-2"></i>Пищеблок: <strong>112</strong></li>
+                    <li class="mb-1"><i class="bi bi-telephone me-2"></i>Главная медсестра: <strong>101</strong></li>
+                    <li><i class="bi bi-telephone me-2"></i>Санпропускник: <strong>108</strong></li>
+                </ul>
+            </div>
+        </div>
+
+    </div>
+</div>
+{% endblock %}

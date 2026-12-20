@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+
+{% block title %}HNurse - Сан-эпид режим и дезинфекция{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold mb-1">Санитарно-эпидемиологический режим</h3>
+        <p class="text-muted mb-0">Контроль проведения генеральных уборок, дезинфекции и работы бактерицидных установок (СанПиН 3.3686-21)</p>
+    </div>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newSanitationModal">
+            <i class="bi bi-plus-circle me-1"></i> Запланировать обработку
+        </button>
+        <button onclick="window.print()" class="btn btn-outline-dark">
+            <i class="bi bi-printer me-1"></i> Печать журнала уборок
+        </button>
+    </div>
+</div>
+
+<!-- Sanitation Cards / Table -->
+<div class="card shadow-sm mb-4">
+    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <h5 class="fw-bold mb-0 text-dark"><i class="bi bi-shield-check text-success me-2"></i> Журнал учета генеральных уборок и обеззараживания</h5>
+        <span class="badge bg-light text-dark border">Отделение терапии</span>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 20%;">Помещение / Зона</th>
+                        <th>Вид мероприятия</th>
+                        <th>Дата по плану</th>
+                        <th>Фактическая дата</th>
+                        <th>Дезсредство и концентрация</th>
+                        <th>Наработка ламп</th>
+                        <th>Ответственное лицо</th>
+                        <th>Статус</th>
+                        <th class="text-end no-print">Действие</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in items %}
+                    <tr class="{% if item.status == 'Выполнено' %}table-success-subtle{% endif %}">
+                        <td class="fw-bold fs-6">{{ item.room_name }}</td>
+                        <td>{{ item.activity_type }}</td>
+                        <td>{{ item.scheduled_date.strftime('%d.%m.%Y') }}</td>
+                        <td>
+                            {% if item.completed_date %}
+                            <span class="text-success fw-bold">{{ item.completed_date.strftime('%d.%m.%Y') }}</span>
+                            {% else %}
+                            <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td><span class="badge bg-light text-dark border">{{ item.disinfectant }}</span></td>
+                        <td>
+                            {% if item.lamp_hours_added > 0 %}
+                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                                +{{ item.lamp_hours_added }} ч.
+                            </span>
+                            {% else %}
+                            <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ item.responsible_person or '—' }}</td>
+                        <td>
+                            {% if item.status == 'Выполнено' %}
+                            <span class="badge bg-success"><i class="bi bi-check-lg"></i> Выполнено</span>
+                            {% else %}
+                            <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split"></i> Запланировано</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end no-print">
+                            {% if item.status != 'Выполнено' %}
+                            <form action="/sanitation/complete" method="POST" style="display:inline-block;">
+                                <input type="hidden" name="item_id" value="{{ item.id }}">
+                                <button type="submit" class="btn btn-sm btn-success" title="Отметить выполнение">
+                                    <i class="bi bi-check-lg me-1"></i> Выполнено
+                                </button>
+                            </form>
+                            {% else %}
+                            <span class="text-success small"><i class="bi bi-check-circle-fill"></i> Проведено</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: New Sanitation Plan -->
+<div class="modal fade" id="newSanitationModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="/sanitation/new" method="POST">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title"><i class="bi bi-calendar-plus me-2"></i>Планирование санитарной обработки</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Помещение <span class="text-danger">*</span></label>
+                        <select name="room_name" class="form-select" required>
+                            <option value="Процедурный кабинет">Процедурный кабинет</option>
+                            <option value="Перевязочная (чистая)">Перевязочная (чистая)</option>
+                            <option value="Перевязочная (гнойная)">Перевязочная (гнойная)</option>
+                            <option value="Палата интенсивной терапии (ПИТ)">Палата интенсивной терапии (ПИТ)</option>
+                            <option value="Склад медикаментов старшей медсестры">Склад медикаментов старшей медсестры</option>
+                            <option value="Палата 201">Палата 201</option>
+                            <option value="Палата 202">Палата 202</option>
+                            <option value="Палата 203">Палата 203</option>
+                        </select>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Вид мероприятия <span class="text-danger">*</span></label>
+                            <select name="activity_type" class="form-select" required>
+                                <option value="Генеральная уборка">Генеральная уборка</option>
+                                <option value="Текущая дезинфекция">Текущая дезинфекция</option>
+                                <option value="Обеззараживание воздуха (кварцевание)">Обеззараживание воздуха (кварцевание)</option>
+                                <option value="Контроль стерильности (пробы)">Контроль стерильности (пробы)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Плановая дата <span class="text-danger">*</span></label>
+                            <input type="date" name="scheduled_date" class="form-control" required>
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Дезсредство и концентрация</label>
+                            <input type="text" name="disinfectant" class="form-control" value="Аламинол 3%">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Часы работы ламп</label>
+                            <input type="number" step="0.5" name="lamp_hours_added" class="form-control" value="1.0">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Ответственный сотрудник</label>
+                        <select name="responsible_person" class="form-select">
+                            {% for s in staff_list %}
+                            <option value="{{ s.full_name }}">{{ s.full_name }} ({{ s.position }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Примечания</label>
+                        <input type="text" name="notes" class="form-control" placeholder="Обработка поверхностей, оборудования">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Запланировать</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

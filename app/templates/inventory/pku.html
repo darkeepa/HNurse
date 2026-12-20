@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+
+{% block title %}HNurse - Журнал предметно-количественного учета (ПКУ){% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold mb-1"><i class="bi bi-safe-fill text-danger me-2"></i>Журнал предметно-количественного учета (ПКУ)</h3>
+        <p class="text-muted mb-0">Учет наркотических, психотропных и сильнодействующих лекарственных средств (Приказ МЗ РФ № 378н)</p>
+    </div>
+    <div class="d-flex gap-2">
+        <button onclick="window.print()" class="btn btn-outline-dark">
+            <i class="bi bi-printer me-1"></i> Распечатать страницу журнала
+        </button>
+    </div>
+</div>
+
+<!-- PKU Medicine Selector -->
+<div class="card mb-4 no-print">
+    <div class="card-body p-3">
+        <form method="GET" action="/inventory/pku" class="row g-2 align-items-center">
+            <div class="col-md-5">
+                <label class="form-label small fw-bold mb-1">Выберите препарат ПКУ:</label>
+                <select name="medicine_id" class="form-select" onchange="this.form.submit()">
+                    {% for m in pku_medicines %}
+                    <option value="{{ m.id }}" {% if current_med and current_med.id == m.id %}selected{% endif %}>
+                        {{ m.name }} ({{ m.form }}, {{ m.unit }})
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-7 text-end pt-3">
+                <span class="badge bg-danger fs-6 px-3 py-2">
+                    <i class="bi bi-shield-lock me-1"></i> Хранение: Сейф старшей медицинской сестры
+                </span>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- PKU Printable Header -->
+<div class="print-only mb-4 text-center">
+    <h4>ЖУРНАЛ</h4>
+    <h6>регистрации операций, связанных с обращением лекарственных средств для медицинского применения, подлежащих предметно-количественному учету</h6>
+    <p>Отделение: <strong>Терапевтическое отделение</strong> &bull; Препарат: <strong>{{ current_med.name if current_med else 'Все' }}</strong></p>
+</div>
+
+<!-- PKU Table -->
+<div class="card shadow-sm">
+    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <div>
+            <h5 class="fw-bold mb-0 text-dark">{{ current_med.name if current_med else 'Препарат не выбран' }}</h5>
+            <span class="text-muted small">Форма: {{ current_med.form }} | Ед. изм.: {{ current_med.unit }} | Текущий остаток в сейфе: <strong class="text-danger">{{ current_stock }} {{ current_med.unit }}</strong></span>
+        </div>
+        <span class="badge bg-light text-dark border">Форма журнала утв. Приказом МЗ РФ</span>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-bordered table-hover align-middle mb-0 text-center">
+                <thead class="table-light">
+                    <tr>
+                        <th rowspan="2" style="width: 10%;">Дата</th>
+                        <th rowspan="2" style="width: 18%;">Основание (№ накладной / № истории болезни)</th>
+                        <th colspan="2">Движение</th>
+                        <th rowspan="2" style="width: 10%;">Остаток</th>
+                        <th rowspan="2" style="width: 15%;">ФИО больного / Получатель</th>
+                        <th rowspan="2" style="width: 15%;">Ответственное лицо</th>
+                        <th rowspan="2" style="width: 10%;">Подпись</th>
+                    </tr>
+                    <tr>
+                        <th style="width: 8%;" class="text-success">Приход</th>
+                        <th style="width: 8%;" class="text-danger">Расход</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in pku_history %}
+                    <tr>
+                        <td>{{ row.date.strftime('%d.%m.%Y %H:%M') }}</td>
+                        <td class="text-start"><code>{{ row.document_ref or '—' }}</code></td>
+                        <td class="text-success fw-bold">
+                            {% if row.transaction_type == 'RECEIPT' %}+{{ row.quantity }}{% else %}—{% endif %}
+                        </td>
+                        <td class="text-danger fw-bold">
+                            {% if row.transaction_type in ('DISPENSE', 'WRITE_OFF') %}-{{ row.quantity }}{% else %}—{% endif %}
+                        </td>
+                        <td class="fw-bold fs-6">{{ row.running_balance }}</td>
+                        <td class="text-start small">{{ row.reason_or_notes or row.to_location or '—' }}</td>
+                        <td>{{ row.performed_by }}</td>
+                        <td><small class="text-muted">Подписано ЭЦП</small></td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="8" class="py-4 text-muted">
+                            Записей в журнале по данному препарату пока нет
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4 pt-3 print-only">
+    <div class="col-6">
+        Старшая медицинская сестра отделения: _________________ / Смирнова Е.В. /
+    </div>
+    <div class="col-6 text-end">
+        Заведующий отделением: _________________ / Петрова Н.В. /
+    </div>
+</div>
+{% endblock %}

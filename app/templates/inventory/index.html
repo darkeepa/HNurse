@@ -1,0 +1,389 @@
+{% extends "base.html" %}
+
+{% block title %}HNurse - Учет лекарственных средств и ИМН{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold mb-1">Медикаменты и расходные материалы</h3>
+        <p class="text-muted mb-0">Учет наличия, партий, серий и сроков годности ЛС и ИМН в отделении</p>
+    </div>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#receiptModal">
+            <i class="bi bi-box-arrow-in-down me-1"></i> Приход партии
+        </button>
+        <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#dispenseModal">
+            <i class="bi bi-box-arrow-up me-1"></i> Списание / Расход
+        </button>
+        <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#newMedicineModal">
+            <i class="bi bi-plus-circle me-1"></i> Новое наименование
+        </button>
+        <a href="/inventory/print?category={{ selected_category }}&filter={{ selected_filter }}" target="_blank" class="btn btn-outline-dark">
+            <i class="bi bi-printer me-1"></i> Печать ведомости
+        </a>
+    </div>
+</div>
+
+<!-- Filter and Search Bar -->
+<div class="card mb-4">
+    <div class="card-body p-3">
+        <form method="GET" action="/inventory" class="row g-2 align-items-center">
+            <div class="col-md-4">
+                <div class="input-group">
+                    <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" name="search" class="form-control" placeholder="Поиск по названию или серии..." value="{{ search_query }}">
+                </div>
+            </div>
+            <div class="col-md-3">
+                <select name="category" class="form-select" onchange="this.form.submit()">
+                    <option value="">Все категории</option>
+                    {% for cat in categories %}
+                    <option value="{{ cat }}" {% if selected_category == cat %}selected{% endif %}>{{ cat }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <select name="filter" class="form-select" onchange="this.form.submit()">
+                    <option value="">Все статусы</option>
+                    <option value="expiring" {% if selected_filter == 'expiring' %}selected{% endif %}>Подходит срок (< 60 дней)</option>
+                    <option value="low_stock" {% if selected_filter == 'low_stock' %}selected{% endif %}>Ниже неснижаемого остатка</option>
+                    <option value="pku" {% if selected_filter == 'pku' %}selected{% endif %}>Только ПКУ (строгий учет)</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-primary w-100">Найти</button>
+                <a href="/inventory" class="btn btn-light border" title="Сбросить фильтры"><i class="bi bi-x-lg"></i></a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Medicines Table -->
+<div class="card shadow-sm">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th style="width: 25%;">Наименование / Форма</th>
+                        <th>Категория</th>
+                        <th>Общий остаток</th>
+                        <th>Неснижаемый</th>
+                        <th>Партии, серии и сроки годности</th>
+                        <th>Условия хранения</th>
+                        <th class="text-end">Действия</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in medicine_items %}
+                    <tr class="{% if item.is_low_stock %}table-warning-subtle{% endif %}">
+                        <td>
+                            <div class="fw-bold fs-6">{{ item.med.name }}</div>
+                            <div class="text-muted small">
+                                {{ item.med.form or '—' }}
+                                {% if item.med.is_pku %}
+                                <span class="badge bg-danger ms-1"><i class="bi bi-safe-fill"></i> ПКУ</span>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            <span class="badge bg-light text-dark border">{{ item.med.category }}</span>
+                        </td>
+                        <td>
+                            <span class="fs-5 fw-bold {% if item.is_low_stock %}text-danger{% else %}text-dark{% endif %}">
+                                {{ item.total_qty }}
+                            </span> 
+                            <span class="text-muted">{{ item.med.unit }}</span>
+                            {% if item.is_low_stock %}
+                            <div class="small text-danger fw-semibold"><i class="bi bi-exclamation-circle-fill"></i> Ниже нормы!</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="text-muted">{{ item.med.min_threshold }} {{ item.med.unit }}</span>
+                        </td>
+                        <td>
+                            {% if item.batches %}
+                            <div class="d-flex flex-column gap-1">
+                                {% for b in item.batches %}
+                                {% set days_left = (b.expiry_date - today).days %}
+                                <div class="d-flex align-items-center justify-content-between p-1 px-2 border rounded bg-light small">
+                                    <div>
+                                        <span class="fw-semibold">Серия: {{ b.batch_number }}</span>
+                                        <span class="text-muted ms-2">({{ b.location }})</span>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="badge bg-white text-dark border fw-bold">{{ b.quantity }} {{ item.med.unit }}</span>
+                                        {% if days_left <= 0 %}
+                                        <span class="badge bg-dark">Истек: {{ b.expiry_date.strftime('%d.%m.%Y') }}</span>
+                                        {% elif days_left <= 30 %}
+                                        <span class="badge bg-danger">До {{ b.expiry_date.strftime('%d.%m.%Y') }} ({{ days_left }} дн.)</span>
+                                        {% elif days_left <= 60 %}
+                                        <span class="badge bg-warning text-dark">До {{ b.expiry_date.strftime('%d.%m.%Y') }} ({{ days_left }} дн.)</span>
+                                        {% else %}
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">До {{ b.expiry_date.strftime('%d.%m.%Y') }}</span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            {% else %}
+                            <span class="text-muted small">Партий нет на складе</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="small text-muted"><i class="bi bi-thermometer-half me-1"></i>{{ item.med.storage_conditions }}</span>
+                        </td>
+                        <td class="text-end">
+                            <button class="btn btn-sm btn-outline-primary" title="Быстрый расход" onclick="openDispenseForMedicine('{{ item.med.id }}', '{{ item.med.name }}')">
+                                <i class="bi bi-box-arrow-up"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-success" title="Быстрый приход" onclick="openReceiptForMedicine('{{ item.med.id }}', '{{ item.med.name }}')">
+                                <i class="bi bi-box-arrow-in-down"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="7" class="text-center py-4 text-muted">
+                            <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+                            Медикаменты не найдены по заданным критериям
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal 1: Receipt (Приход) -->
+<div class="modal fade" id="receiptModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="/inventory/receipt" method="POST">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title"><i class="bi bi-box-arrow-in-down me-2"></i>Оприходование партии медикаментов</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Препарат / Изделие <span class="text-danger">*</span></label>
+                        <select name="medicine_id" id="receipt_medicine_id" class="form-select" required>
+                            <option value="">-- Выберите наименование --</option>
+                            {% for m in all_medicines_list %}
+                            <option value="{{ m.id }}">{{ m.name }} ({{ m.unit }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Серия / Партия <span class="text-danger">*</span></label>
+                            <input type="text" name="batch_number" class="form-control" placeholder="например, 140224" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Срок годности <span class="text-danger">*</span></label>
+                            <input type="date" name="expiry_date" class="form-control" required>
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Количество <span class="text-danger">*</span></label>
+                            <input type="number" step="0.1" min="0.1" name="quantity" class="form-control" placeholder="10" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Место хранения</label>
+                            <select name="location" class="form-select">
+                                <option value="Склад старшей медсестры">Склад старшей медсестры</option>
+                                <option value="Процедурный кабинет">Процедурный кабинет</option>
+                                <option value="Пост №1">Пост №1</option>
+                                <option value="Пост №2">Пост №2</option>
+                                <option value="Сейф ПКУ">Сейф ПКУ (для сильнодействующих)</option>
+                                <option value="Холодильник №1 (2-8°C)">Холодильник №1 (2-8°C)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Накладная / Требование</label>
+                            <input type="text" name="supplier_invoice" class="form-control" placeholder="ТН-1234">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Ответственный</label>
+                            <input type="text" name="performed_by" class="form-control" value="Смирнова Е.В.">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Оприходовать</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal 2: Dispense / Write-off (Расход) -->
+<div class="modal fade" id="dispenseModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="/inventory/dispense" method="POST">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title"><i class="bi bi-box-arrow-up me-2"></i>Расход / Списание медикаментов</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Выберите партию со склада <span class="text-danger">*</span></label>
+                        <select name="batch_id" id="dispense_batch_id" class="form-select" required>
+                            <option value="">-- Выберите партию --</option>
+                            {% for b in all_active_batches %}
+                            <option value="{{ b.id }}">
+                                {{ b.medicine.name }} | Сер: {{ b.batch_number }} | Ост: {{ b.quantity }} {{ b.medicine.unit }} ({{ b.location }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Операция <span class="text-danger">*</span></label>
+                            <select name="transaction_type" class="form-select" required>
+                                <option value="DISPENSE">Выдача на пост / пациентам</option>
+                                <option value="TRANSFER">Перемещение внутри отделения</option>
+                                <option value="WRITE_OFF">Списание (бой / брак / истек срок)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Количество к расходу <span class="text-danger">*</span></label>
+                            <input type="number" step="0.1" min="0.1" name="quantity" class="form-control" placeholder="1" required>
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Основание / Документ</label>
+                            <input type="text" name="document_ref" class="form-control" placeholder="Лист назначений ИБ-1042">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Куда / Кому</label>
+                            <input type="text" name="to_location" class="form-control" placeholder="Пост №1 / Пациенту">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Примечание / Причина</label>
+                        <input type="text" name="reason_or_notes" class="form-control" placeholder="Назначение врача">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                    <button type="submit" class="btn btn-danger"><i class="bi bi-check-lg me-1"></i>Провести расход</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal 3: Add New Medicine (Новое наименование) -->
+<div class="modal fade" id="newMedicineModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="/inventory/medicines/new" method="POST">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title"><i class="bi bi-plus-circle me-2"></i>Новое наименование в справочник</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Торговое/МНН наименование <span class="text-danger">*</span></label>
+                        <input type="text" name="name" class="form-control" placeholder="например, Амоксиклав" required>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Категория <span class="text-danger">*</span></label>
+                            <select name="category" class="form-select" required>
+                                <option value="Лекарственные препараты">Лекарственные препараты</option>
+                                <option value="Антибиотики">Антибиотики</option>
+                                <option value="Растворы и инфузии">Растворы и инфузии</option>
+                                <option value="ПКУ / Сильнодействующие">ПКУ / Сильнодействующие</option>
+                                <option value="Перевязочные материалы">Перевязочные материалы</option>
+                                <option value="ИМН и расходники">ИМН и расходники</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Форма выпуска</label>
+                            <input type="text" name="form" class="form-control" placeholder="фл. 1.2г / амп. 5мл">
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Единица измерения <span class="text-danger">*</span></label>
+                            <select name="unit" class="form-select" required>
+                                <option value="шт.">шт.</option>
+                                <option value="фл.">фл. (флакон)</option>
+                                <option value="амп.">амп. (ампула)</option>
+                                <option value="упак.">упак. (упаковка)</option>
+                                <option value="таб.">таб. (таблетки)</option>
+                                <option value="пар">пар (перчатки)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Мин. неснижаемый остаток</label>
+                            <input type="number" step="1" min="0" name="min_threshold" class="form-control" value="10">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Условия хранения</label>
+                        <input type="text" name="storage_conditions" class="form-control" value="Комнатная (15-25°C)">
+                    </div>
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" name="is_pku" value="true" id="pkuCheck">
+                        <label class="form-check-label fw-bold" for="pkuCheck">
+                            Относится к предметно-количественному учету (ПКУ / Сейф)
+                        </label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Сохранить в справочник</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function openReceiptForMedicine(id, name) {
+    const sel = document.getElementById('receipt_medicine_id');
+    if (sel) {
+        sel.value = id;
+    }
+    const modal = new bootstrap.Modal(document.getElementById('receiptModal'));
+    modal.show();
+}
+
+function openDispenseForMedicine(id, name) {
+    // Find first batch for this medicine in dispense select
+    const sel = document.getElementById('dispense_batch_id');
+    if (sel) {
+        for (let i = 0; i < sel.options.length; i++) {
+            if (sel.options[i].text.includes(name)) {
+                sel.selectedIndex = i;
+                break;
+            }
+        }
+    }
+    const modal = new bootstrap.Modal(document.getElementById('dispenseModal'));
+    modal.show();
+}
+
+// Auto open receipt or dispense modal if URL parameter passed
+document.addEventListener("DOMContentLoaded", function() {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('action') === 'receipt') {
+        new bootstrap.Modal(document.getElementById('receiptModal')).show();
+    } else if (params.get('action') === 'dispense') {
+        new bootstrap.Modal(document.getElementById('dispenseModal')).show();
+    }
+});
+</script>
+{% endblock %}

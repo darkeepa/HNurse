@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+
+{% block title %}HNurse - Коечный фонд и пациенты{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold mb-1">Коечный фонд и движение пациентов</h3>
+        <p class="text-muted mb-0">Терапевтическое отделение &bull; Занято: <strong>{{ active_patients|length }}</strong> из <strong>{{ total_beds }}</strong> коек</p>
+    </div>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#admitPatientModal">
+            <i class="bi bi-person-plus-fill me-1"></i> Госпитализировать пациента
+        </button>
+        <a href="/wards/diet-report" class="btn btn-outline-dark">
+            <i class="bi bi-cup-hot me-1"></i> Порционник на пищеблок
+        </a>
+    </div>
+</div>
+
+<!-- Wards Grid -->
+<div class="row g-4 mb-4">
+    {% for w in wards %}
+    {% set occupied_count = w.patients|selectattr("status", "equalto", "Лечится")|list|length %}
+    <div class="col-md-6 col-xl-4">
+        <div class="card h-100 shadow-sm border-top border-4 {% if occupied_count >= w.bed_capacity %}border-danger{% elif occupied_count > 0 %}border-primary{% else %}border-secondary{% endif %}">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+                <div>
+                    <h5 class="fw-bold mb-0 text-dark">{{ w.number }}</h5>
+                    <span class="badge bg-light text-muted border small">{{ w.ward_type }} &bull; {{ w.gender }}</span>
+                </div>
+                <div class="text-end">
+                    <span class="badge {% if occupied_count >= w.bed_capacity %}bg-danger{% else %}bg-primary{% endif %} fs-6">
+                        {{ occupied_count }} / {{ w.bed_capacity }} коек
+                    </span>
+                </div>
+            </div>
+            <div class="card-body p-3">
+                <!-- Beds List -->
+                <div class="d-flex flex-column gap-2">
+                    {% for bed_num in range(1, w.bed_capacity + 1) %}
+                    {% set patient = w.patients|selectattr("status", "equalto", "Лечится")|selectattr("bed_number", "equalto", bed_num)|first %}
+                    <div class="p-2 rounded border d-flex justify-content-between align-items-center {% if patient %}bg-light{% else %}bg-white border-dashed text-muted{% endif %}">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge {% if patient %}bg-primary{% else %}bg-secondary-subtle text-secondary border{% endif %}">
+                                Койка {{ bed_num }}
+                            </span>
+                            {% if patient %}
+                            <div>
+                                <div class="fw-bold fs-6">{{ patient.full_name }}</div>
+                                <div class="text-muted small" style="font-size: 0.75rem;">
+                                    {{ patient.history_number }} &bull; Поступил: {{ patient.admission_date.strftime('%d.%m.%Y') }}
+                                </div>
+                                <div class="mt-1">
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle small">
+                                        <i class="bi bi-cup-hot me-1"></i>{{ patient.diet_table }}
+                                    </span>
+                                    {% if patient.diagnosis %}
+                                    <span class="text-muted small ms-1" title="{{ patient.diagnosis }}">
+                                        {{ patient.diagnosis[:30] }}{% if patient.diagnosis|length > 30 %}...{% endif %}
+                                    </span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% else %}
+                            <span class="fst-italic small">Койка свободна</span>
+                            {% endif %}
+                        </div>
+
+                        {% if patient %}
+                        <div>
+                            <form action="/wards/discharge" method="POST" onsubmit="return confirm('Выписать пациента {{ patient.full_name }}?')">
+                                <input type="hidden" name="patient_id" value="{{ patient.id }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Выписать">
+                                    <i class="bi bi-box-arrow-right"></i>
+                                </button>
+                            </form>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% if w.notes %}
+            <div class="card-footer bg-light py-2 small text-muted">
+                <i class="bi bi-info-circle me-1"></i>{{ w.notes }}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Modal: Admit Patient -->
+<div class="modal fade" id="admitPatientModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="/wards/admit" method="POST">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title"><i class="bi bi-person-plus-fill me-2"></i>Госпитализация пациента в отделение</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">ФИО пациента <span class="text-danger">*</span></label>
+                        <input type="text" name="full_name" class="form-control" placeholder="Иванов Петр Сергеевич" required>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">№ Истории болезни <span class="text-danger">*</span></label>
+                            <input type="text" name="history_number" class="form-control" placeholder="ИБ-1090/26" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Лечащий врач</label>
+                            <input type="text" name="attending_doctor" class="form-control" placeholder="д-р Смирнов К.А.">
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Палата <span class="text-danger">*</span></label>
+                            <select name="ward_id" class="form-select" required>
+                                {% for w in wards %}
+                                <option value="{{ w.id }}">{{ w.number }} ({{ w.gender }}, {{ w.ward_type }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Номер койки</label>
+                            <input type="number" name="bed_number" class="form-control" value="1" min="1" max="10" required>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Назначенная диета (Порционник) <span class="text-danger">*</span></label>
+                        <select name="diet_table" class="form-select" required>
+                            <option value="Стол № 15 (Общий)">Стол № 15 (Общий лечебный рацион / ОВД)</option>
+                            <option value="Стол № 1 (Язвенный)">Стол № 1 (При гастрите, язвенной болезни / ЩД)</option>
+                            <option value="Стол № 5 (Печеночный)">Стол № 5 (При заболеваниях печени и желчевыводящих путей)</option>
+                            <option value="Стол № 9 (Диабетический)">Стол № 9 (Сахарный диабет)</option>
+                            <option value="Стол № 10 (Гипонатриевый)">Стол № 10 (При сердечно-сосудистой патологии)</option>
+                            <option value="Стол № 7 (Почечный)">Стол № 7 (Заболевания почек)</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Клинический диагноз</label>
+                        <input type="text" name="diagnosis" class="form-control" placeholder="Краткий диагноз поступления">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Разместить в палате</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

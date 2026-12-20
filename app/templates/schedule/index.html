@@ -1,0 +1,254 @@
+{% extends "base.html" %}
+
+{% block title %}HNurse - График смен и дежурств{% endblock %}
+
+{% block extra_head %}
+<style>
+    .schedule-table th, .schedule-table td {
+        text-align: center;
+        vertical-align: middle;
+        padding: 4px 2px;
+        font-size: 0.8rem;
+    }
+    .schedule-table th.employee-col, .schedule-table td.employee-col {
+        text-align: left;
+        padding-left: 8px;
+        font-size: 0.85rem;
+        min-width: 170px;
+        position: sticky;
+        left: 0;
+        background: white;
+        z-index: 2;
+    }
+    .schedule-cell {
+        cursor: pointer;
+        transition: transform 0.1s;
+        border-radius: 4px;
+        font-weight: 700;
+        min-width: 28px;
+        height: 28px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .schedule-cell:hover {
+        transform: scale(1.15);
+        box-shadow: 0 0 5px rgba(0,0,0,0.2);
+    }
+    .shift-D { background-color: #0d6efd; color: white; }
+    .shift-N { background-color: #212529; color: white; }
+    .shift-S { background-color: #0dcaf0; color: #000; }
+    .shift-V { background-color: #e9ecef; color: #6c757d; }
+    .shift-O { background-color: #ffc107; color: #000; }
+    .shift-B { background-color: #dc3545; color: white; }
+    .weekend-col {
+        background-color: #fef2f2 !important;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold mb-1">График дежурств и табель учета рабочего времени</h3>
+        <p class="text-muted mb-0">Планирование смен постовых, процедурных и палатных медсестер</p>
+    </div>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#autofillModal">
+            <i class="bi bi-magic me-1"></i> Автозаполнение цикла
+        </button>
+        <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#quickShiftModal">
+            <i class="bi bi-plus-circle me-1"></i> Назначить смену
+        </button>
+        <a href="/schedule/print-t13?year={{ year }}&month={{ month }}" target="_blank" class="btn btn-dark">
+            <i class="bi bi-file-earmark-spreadsheet me-1"></i> Табель Т-13 (Печать)
+        </a>
+    </div>
+</div>
+
+<!-- Month Navigation Card -->
+<div class="card mb-4">
+    <div class="card-body p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-3">
+            <a href="/schedule?year={{ prev_year }}&month={{ prev_month }}" class="btn btn-light border btn-sm">
+                <i class="bi bi-chevron-left"></i> Предыдущий
+            </a>
+            <h4 class="mb-0 fw-bold text-primary">{{ month_name }} {{ year }} года</h4>
+            <a href="/schedule?year={{ next_year }}&month={{ next_month }}" class="btn btn-light border btn-sm">
+                Следующий <i class="bi bi-chevron-right"></i>
+            </a>
+        </div>
+        <!-- Shift Legend -->
+        <div class="d-flex flex-wrap gap-2 align-items-center small">
+            <span class="text-muted fw-semibold">Обозначения:</span>
+            <span class="badge shift-D">Д (Дневная 12ч)</span>
+            <span class="badge shift-N">Н (Ночная 12ч)</span>
+            <span class="badge shift-S">С (Суточная 24ч)</span>
+            <span class="badge shift-V">В (Выходной)</span>
+            <span class="badge shift-O">О (Отпуск)</span>
+            <span class="badge shift-B">Б (Больничный)</span>
+        </div>
+    </div>
+</div>
+
+<!-- Monthly Schedule Grid -->
+<div class="card shadow-sm mb-4">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-bordered schedule-table mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="employee-col">Сотрудник / Должность</th>
+                        <th style="min-width: 50px;">Ставка</th>
+                        {% for day, weekday_name, is_weekend in month_days %}
+                        <th class="{% if is_weekend %}weekend-col text-danger{% endif %}">
+                            <div>{{ day }}</div>
+                            <div style="font-size: 0.65rem;">{{ weekday_name }}</div>
+                        </th>
+                        {% endfor %}
+                        <th style="min-width: 70px;">Итого часов</th>
+                        <th style="min-width: 70px;">Норма</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in schedule_rows %}
+                    <tr>
+                        <td class="employee-col">
+                            <div class="fw-bold">{{ row.staff.full_name }}</div>
+                            <div class="text-muted" style="font-size: 0.72rem;">{{ row.staff.position }}</div>
+                        </td>
+                        <td>{{ row.staff.rate }}</td>
+                        {% for day, weekday_name, is_weekend in month_days %}
+                        {% set entry = row.days_map.get(day) %}
+                        <td class="{% if is_weekend %}weekend-col{% endif %}">
+                            {% if entry %}
+                            <span class="schedule-cell shift-{{ entry.shift_code }}" 
+                                  title="{{ day }} {{ month_name }}: {{ entry.shift_code }} ({{ entry.hours }}ч)"
+                                  onclick="openEditShiftModal({{ row.staff.id }}, '{{ row.staff.full_name }}', '{{ year }}-{{ '%02d' % month }}-{{ '%02d' % day }}', '{{ entry.shift_code }}')">
+                                {{ entry.shift_code }}
+                            </span>
+                            {% else %}
+                            <span class="schedule-cell bg-light text-muted" 
+                                  title="Назначить смену"
+                                  onclick="openEditShiftModal({{ row.staff.id }}, '{{ row.staff.full_name }}', '{{ year }}-{{ '%02d' % month }}-{{ '%02d' % day }}', 'В')">
+                                ·
+                            </span>
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                        <td class="fw-bold fs-6 {% if row.total_hours > row.norm_hours %}text-danger{% else %}text-dark{% endif %}">
+                            {{ row.total_hours }} ч.
+                        </td>
+                        <td class="text-muted">
+                            {{ row.norm_hours }} ч.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Quick Shift Edit -->
+<div class="modal fade" id="quickShiftModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="/schedule/set-shift" method="POST">
+                <input type="hidden" name="return_month" value="{{ month }}">
+                <input type="hidden" name="return_year" value="{{ year }}">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title"><i class="bi bi-clock-history me-2"></i>Назначение / Изменение смены</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Сотрудник</label>
+                        <select name="staff_id" id="shift_staff_id" class="form-select" required>
+                            {% for s in all_staff %}
+                            <option value="{{ s.id }}">{{ s.full_name }} ({{ s.position }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Дата смены</label>
+                        <input type="date" name="shift_date" id="shift_date" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Тип смены</label>
+                        <select name="shift_code" id="shift_code_select" class="form-select" required>
+                            <option value="Д">Д — Дневная смена (12 часов, 08:00 - 20:00)</option>
+                            <option value="Н">Н — Ночная смена (12 часов, 20:00 - 08:00)</option>
+                            <option value="С">С — Суточная смена (24 часа, 08:00 - 08:00)</option>
+                            <option value="В">В — Выходной день (0 часов)</option>
+                            <option value="О">О — Очередной отпуск</option>
+                            <option value="Б">Б — Больничный лист</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Сохранить смену</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Autofill Cycle -->
+<div class="modal fade" id="autofillModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="/schedule/autofill" method="POST">
+                <input type="hidden" name="year" value="{{ year }}">
+                <input type="hidden" name="month" value="{{ month }}">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title"><i class="bi bi-magic me-2"></i>Автозаполнение графика по шаблону</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted small">Функция позволяет за 1 клик заполнить график сотрудника на выбранный месяц (<strong>{{ month_name }} {{ year }}</strong>) по циклическому правилу.</p>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Выберите сотрудника <span class="text-danger">*</span></label>
+                        <select name="staff_id" class="form-select" required>
+                            <option value="">-- Выберите медсестру --</option>
+                            {% for s in all_staff %}
+                            <option value="{{ s.id }}">{{ s.full_name }} ({{ s.position }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Шаблон чередования смен</label>
+                        <select name="pattern" class="form-select" required>
+                            <option value="D_N_V_V">День — Ночь — Отсыпной — Выходной (Д, Н, В, В)</option>
+                            <option value="S_V_V_V">Сутки через трое (С, В, В, В)</option>
+                            <option value="D_D_V_V">Два дня через два (Д, Д, В, В)</option>
+                            <option value="D_ONLY_WEEKDAYS">Пятидневка (Дневные смены по будням, сб-вс выходные)</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Сдвиг начала цикла (день первой смены)</label>
+                        <input type="number" name="offset" class="form-control" value="0" min="0" max="3">
+                        <small class="text-muted">0 - первая смена 1 числа, 1 - сдвиг на 1 день и т.д.</small>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-play-fill me-1"></i>Заполнить месяц</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function openEditShiftModal(staffId, staffName, dateStr, shiftCode) {
+    document.getElementById('shift_staff_id').value = staffId;
+    document.getElementById('shift_date').value = dateStr;
+    document.getElementById('shift_code_select').value = shiftCode;
+    new bootstrap.Modal(document.getElementById('quickShiftModal')).show();
+}
+</script>
+{% endblock %}

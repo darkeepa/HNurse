@@ -1,0 +1,253 @@
+{% extends "base.html" %}
+
+{% block title %}HNurse - Персонал отделения{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold mb-1">Штатный состав отделения</h3>
+        <p class="text-muted mb-0">Управление средним и младшим медицинским персоналом, контроль медосмотров и сертификации</p>
+    </div>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newStaffModal">
+            <i class="bi bi-person-plus-fill me-1"></i> Добавить сотрудника
+        </button>
+        <a href="/schedule" class="btn btn-outline-secondary">
+            <i class="bi bi-calendar3 me-1"></i> График дежурств
+        </a>
+    </div>
+</div>
+
+<!-- Staff Cards / Table -->
+<div class="card shadow-sm">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th style="width: 25%;">ФИО сотрудника</th>
+                        <th>Должность</th>
+                        <th>Ставка</th>
+                        <th>Контакты</th>
+                        <th>Периодический медосмотр</th>
+                        <th>Аккредитация / Сертификат</th>
+                        <th>Статус</th>
+                        <th class="text-end">Действия</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in staff_list %}
+                    {% set days_to_checkup = (s.med_checkup_date - today).days if s.med_checkup_date else 999 %}
+                    {% set days_to_acc = (s.accreditation_date - today).days if s.accreditation_date else 999 %}
+                    <tr>
+                        <td>
+                            <div class="fw-bold fs-6">{{ s.full_name }}</div>
+                            <div class="text-muted small">{{ s.department }}</div>
+                        </td>
+                        <td>
+                            <span class="badge bg-light text-dark border">{{ s.position }}</span>
+                        </td>
+                        <td>
+                            <span class="fw-semibold">{{ s.rate }}</span> ст.
+                        </td>
+                        <td>
+                            <div><i class="bi bi-telephone me-1 text-muted"></i><a href="tel:{{ s.phone }}" class="text-decoration-none">{{ s.phone or '—' }}</a></div>
+                            {% if s.email %}
+                            <div class="small text-muted"><i class="bi bi-envelope me-1"></i>{{ s.email }}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if s.med_checkup_date %}
+                            <div>{{ s.med_checkup_date.strftime('%d.%m.%Y') }}</div>
+                            {% if days_to_checkup <= 0 %}
+                            <span class="badge bg-danger">Просрочен!</span>
+                            {% elif days_to_checkup <= 30 %}
+                            <span class="badge bg-warning text-dark"><i class="bi bi-exclamation-triangle"></i> До медосмотра {{ days_to_checkup }} дн.</span>
+                            {% else %}
+                            <span class="badge bg-success-subtle text-success">В норме</span>
+                            {% endif %}
+                            {% else %}
+                            <span class="text-muted small">Не указан</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if s.accreditation_date %}
+                            <div>{{ s.accreditation_date.strftime('%d.%m.%Y') }}</div>
+                            {% if days_to_acc <= 0 %}
+                            <span class="badge bg-danger">Истек срок!</span>
+                            {% elif days_to_acc <= 60 %}
+                            <span class="badge bg-warning text-dark"><i class="bi bi-clock-history"></i> Осталось {{ days_to_acc }} дн.</span>
+                            {% else %}
+                            <span class="badge bg-success-subtle text-success">Действителен</span>
+                            {% endif %}
+                            {% else %}
+                            <span class="text-muted small">Не указана</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if s.is_active %}
+                            <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i> В штате</span>
+                            {% else %}
+                            <span class="badge bg-secondary">Неактивен</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <button class="btn btn-sm btn-outline-secondary" title="Редактировать" onclick='openEditStaffModal({{ s.id }}, {{ s.full_name|tojson }}, {{ s.position|tojson }}, {{ s.rate }}, {{ (s.phone or "")|tojson }}, {{ (s.email or "")|tojson }}, {{ (s.med_checkup_date.strftime("%Y-%m-%d") if s.med_checkup_date else "")|tojson }}, {{ (s.accreditation_date.strftime("%Y-%m-%d") if s.accreditation_date else "")|tojson }}, {{ (s.notes or "")|tojson }})'>
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: New Staff -->
+<div class="modal fade" id="newStaffModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="/staff/new" method="POST">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title"><i class="bi bi-person-plus-fill me-2"></i>Добавление сотрудника</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">ФИО сотрудника <span class="text-danger">*</span></label>
+                        <input type="text" name="full_name" class="form-control" placeholder="Иванова Анна Сергеевна" required>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Должность <span class="text-danger">*</span></label>
+                            <select name="position" class="form-select" required>
+                                <option value="Медицинская сестра палатная">Медицинская сестра палатная</option>
+                                <option value="Медицинская сестра процедурной">Медицинская сестра процедурной</option>
+                                <option value="Медицинская сестра перевязочной">Медицинская сестра перевязочной</option>
+                                <option value="Старшая медицинская сестра">Старшая медицинская сестра</option>
+                                <option value="Младшая медицинская сестра">Младшая медицинская сестра</option>
+                                <option value="Санитарка отделения">Санитарка отделения</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Ставка <span class="text-danger">*</span></label>
+                            <select name="rate" class="form-select" required>
+                                <option value="1.0">1.0 (Полная ставка)</option>
+                                <option value="1.25">1.25 ставки</option>
+                                <option value="1.5">1.5 ставки</option>
+                                <option value="0.75">0.75 ставки</option>
+                                <option value="0.5">0.5 (Совместитель)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Телефон</label>
+                            <input type="text" name="phone" class="form-control" placeholder="+7 (999) 000-00-00">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Email</label>
+                            <input type="email" name="email" class="form-control" placeholder="nurse@hospital.ru">
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Срок медосмотра</label>
+                            <input type="date" name="med_checkup_date" class="form-control">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Срок аккредитации</label>
+                            <input type="date" name="accreditation_date" class="form-control">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Примечания / Квалификация</label>
+                        <textarea name="notes" class="form-control" rows="2" placeholder="Категория, опыт, закрепленный пост"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Сохранить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Edit Staff -->
+<div class="modal fade" id="editStaffModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="/staff/edit" method="POST">
+                <input type="hidden" name="staff_id" id="edit_staff_id">
+                <div class="modal-header bg-secondary text-white">
+                    <h5 class="modal-title"><i class="bi bi-pencil me-2"></i>Редактирование сотрудника</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">ФИО сотрудника <span class="text-danger">*</span></label>
+                        <input type="text" name="full_name" id="edit_full_name" class="form-control" required>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Должность</label>
+                            <input type="text" name="position" id="edit_position" class="form-control" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Ставка</label>
+                            <input type="number" step="0.25" min="0.25" max="2.0" name="rate" id="edit_rate" class="form-control" required>
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Телефон</label>
+                            <input type="text" name="phone" id="edit_phone" class="form-control">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Email</label>
+                            <input type="email" name="email" id="edit_email" class="form-control">
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Срок медосмотра</label>
+                            <input type="date" name="med_checkup_date" id="edit_med_checkup_date" class="form-control">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Срок аккредитации</label>
+                            <input type="date" name="accreditation_date" id="edit_accreditation_date" class="form-control">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Примечания</label>
+                        <textarea name="notes" id="edit_notes" class="form-control" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Обновить данные</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function openEditStaffModal(id, name, pos, rate, phone, email, checkup, acc, notes) {
+    document.getElementById('edit_staff_id').value = id;
+    document.getElementById('edit_full_name').value = name;
+    document.getElementById('edit_position').value = pos;
+    document.getElementById('edit_rate').value = rate;
+    document.getElementById('edit_phone').value = phone;
+    document.getElementById('edit_email').value = email;
+    document.getElementById('edit_med_checkup_date').value = checkup;
+    document.getElementById('edit_accreditation_date').value = acc;
+    document.getElementById('edit_notes').value = notes;
+    new bootstrap.Modal(document.getElementById('editStaffModal')).show();
+}
+</script>
+{% endblock %}
